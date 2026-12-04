@@ -1,36 +1,59 @@
-*.log
-.DS_Store
+# Local configuration and credentials
 .env
-.env.backup
-.env.production
-.phpactor.json
-.phpunit.result.cache
-/.fleet
-/.idea
-/.nova
-/.phpunit.cache
-/.vscode
-/.zed
+.env.*
+!.env.example
 /auth.json
-/node_modules
-/public/build
+/storage/*.key
+
+# Dependencies and generated runtime files
+vendor/
+node_modules/
+/bootstrap/cache/*
+!/bootstrap/cache/.gitignore
+/storage/**
+!/storage/**/
+!/storage/**/.gitignore
+/public/build/
 /public/hot
 /public/storage
-/storage/*.key
-/storage/pail
-/vendor
-Homestead.json
-Homestead.yaml
-Thumbs.db
+*.log
+.phpunit.result.cache
+.phpunit.cache/
 
-# Local database and project materials
+# Local databases and backups
 *.sqlite
 *.sqlite3
-*.sqlite-journal
-*.sqlite-wal
-*.sqlite-shm
+*.sqlite-*
+*.sqlite3-*
+_backup/
+
+# Archives and development handoffs
+*.zip
+*.rar
+*.patch
 *.py
 *.pyc
 __pycache__/
-*Specs.md
-/medcare-spec-*/
+medcare-spec-*/
+prior-export-*/
+*Source.md
+*Full_Files.md
+*Phase*.md
+*Brand-Theme.md
+*Master*.md
+
+# Local tooling and operating-system files
+.idea/
+.vscode/
+.fleet/
+.nova/
+.zed/
+.phpactor.json
+.DS_Store
+Thumbs.db
+Homestead.json
+Homestead.yaml
+
+# Local scaffold files outside the repository allowlist
+/vite.config.js
+/database/.gitignore
