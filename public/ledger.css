@@ -1,0 +1,4 @@
+.report-band { display:flex; align-items:center; flex-wrap:wrap; gap:1rem 2.5rem; padding:1rem 1.5rem; margin-bottom:1rem; border-radius:20px; background:linear-gradient(110deg,var(--navy),var(--deep-blue)); color:white; }
+.report-band strong,.report-band span { display:block; }
+.report-band strong { font-size:1.45rem; }
+.report-band span { font-size:.82rem; }

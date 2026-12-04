@@ -1,0 +1,375 @@
+/* Record views, chart tables, dialogs and printing. */
+.hero {
+    border-radius: var(--radius);
+    padding: 27px clamp(18px,4vw,38px);
+    background: var(--dark);
+    color: #fff;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 17px;
+}
+
+.hero p {
+    color: var(--hero-muted);
+    margin-top: 8px;
+}
+
+.hero .eyebrow {
+    color: var(--mint);
+    margin: 0 0 7px;
+}
+
+.hero .secondary {
+    color: var(--white);
+    background: var(--dark);
+    border-color: var(--hero-rule);
+}
+
+.hero .primary {
+    background: var(--mint);
+    color: var(--navy);
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    gap: 13px;
+    margin-bottom: 16px;
+}
+
+.metric,.panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    min-width: 0;
+}
+
+.metric {
+    padding: 16px 18px;
+    display: grid;
+    gap: 5px;
+    color: var(--ink);
+    text-decoration: none!important;
+}
+
+.metric strong {
+    font-size: clamp(1.25rem,2.5vw,2rem);
+    letter-spacing: -.045em;
+    overflow-wrap: anywhere;
+}
+
+.metric small {
+    font-size: 12px;
+}
+
+.panel {
+    padding: 17px;
+    margin-bottom: 15px;
+}
+
+.panel>p,.panel>h2 {
+    margin-bottom: 10px;
+}
+
+.split {
+    display: grid;
+    grid-template-columns: minmax(0,1.45fr) minmax(0,1fr);
+    gap: 14px;
+}
+
+.equal {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+}
+
+/* Record grids. Let the wrapper scroll while labels and quantities stay legible. */
+.table-wrap { max-width: 100%; overflow: auto; }
+table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-variant-numeric: tabular-nums; }
+th, td { padding: .65rem .8rem; vertical-align: top; border-bottom: 1px solid var(--line); }
+thead th {
+    position: sticky;
+    top: 0;
+    background: var(--grid-head);
+    color: var(--ink);
+    font-size: .81rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+thead th:first-child { border-top-left-radius: .65rem; }
+thead th:last-child { border-top-right-radius: .65rem; }
+tbody td, tbody th { background: var(--surface); }
+tbody tr:nth-child(even) > * { background: var(--grid-stripe); }
+td { min-width: 4rem; overflow-wrap: break-word; }
+td small { display: block; margin-top: .18rem; }
+.num { text-align: right; white-space: nowrap; }
+.empty { color: var(--muted); padding: 1.4rem .8rem; }
+.mono { font-family: Consolas, monospace; overflow-wrap: anywhere; }
+.stock-balance strong { display: block; margin-bottom: .18rem; }
+
+/* State labels are text first, with a tinted background as a second cue. */
+.tag {
+    display: inline-block;
+    padding: .13rem .58rem;
+    border-radius: 999px;
+    background: var(--grid-head);
+    color: var(--slate);
+    font-size: .75rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+.tag.good { color: var(--green); background: var(--light); }
+.tag.warn { color: var(--ink); background: var(--warning-wash); box-shadow: inset 2px 0 var(--amber); }
+.tag.bad { color: var(--red); background: var(--danger-wash); }
+
+/* Align filter controls along their baseline. Multi-line form help stays beside its field. */
+.filter, .fields { display: grid; gap: .9rem 1.15rem; }
+.filter {
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr));
+    align-items: end;
+    margin-bottom: 1rem;
+    padding: .9rem;
+    background: var(--grid-stripe);
+    border: 1px solid var(--line);
+    border-radius: .8rem;
+}
+.fields { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+.field-heading { padding-bottom: .55rem; border-bottom: 1px solid var(--line); font-size: 1.1rem; }
+.fields input[readonly] { background: var(--grid-head); color: var(--slate); }
+form.panel > .actions.form-actions { border-top: 1px solid var(--line); margin-top: 1.35rem; padding-top: 1rem; }
+.full {
+    grid-column: 1/-1;
+}
+
+.stack {
+    display: grid;
+    gap: 11px;
+}
+
+.field,label.field {
+    display: grid;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.field small {
+    font-weight: 400;
+}
+
+.inline-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.inline-check input {
+    width: auto;
+    min-height: auto;
+}
+
+.form-actions {
+    margin-top: 13px;
+}
+
+.tabs {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+
+/* Section links and pagination carry the same pill shape as the header. */
+.tabs a, .pagination a {
+    display: inline-flex;
+    align-items: center;
+    padding: .38rem .8rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--teal);
+    font-weight: 550;
+    text-decoration: none;
+}
+.tabs a.current { background: var(--navy); color: var(--white); }
+.tabs a:hover, .pagination a:hover { text-decoration: underline; }
+.pagination {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+    gap: .65rem; margin-top: 1rem; font-size: .875rem;
+}
+.pagination [aria-current] { font-weight: 600; }
+.line-row {
+    padding: .95rem;
+    border: 1px solid var(--line);
+    border-inline-start: 3px solid var(--blue);
+    border-radius: .8rem;
+    background: var(--surface);
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr));
+    gap: .75rem;
+    align-items: end;
+}
+.line-row > :first-child { grid-column: span 2; }
+@media (max-width: 639px) {
+    .line-row > :first-child { grid-column: auto; }
+    .content .pagination .actions { gap: .45rem; }
+}
+.line-row .text-button {
+    color: var(--red);
+}
+
+.line-rows {
+    display: grid;
+    gap: 9px;
+    margin: 10px 0;
+}
+
+.list {
+    display: grid;
+    gap: 0;
+    list-style: none;
+    margin: 4px 0;
+    padding: 0;
+}
+
+.list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.category-meter {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.category-meter div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.category-meter meter {
+    width: 100%;
+    accent-color: var(--teal);
+}
+
+.nowrap {
+    white-space: nowrap;
+}
+
+.print-only {
+    display: none;
+}
+
+@media(max-width:960px) {
+    .app {
+        grid-template-columns: 184px minmax(0,1fr);
+    }
+    .cards {
+        grid-template-columns: repeat(2,minmax(0,1fr));
+    }
+    .split {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media print {
+    body,.app {
+        display: block;
+        background: #fff;
+        color: #000;
+    }
+    .sidebar,.topbar,.no-print,.button,button,.pagination,.filter,.tabs {
+        display: none!important;
+    }
+    .print-only {
+        display: block;
+    }
+    .content {
+        max-width: none;
+        padding: 0;
+    }
+    .panel {
+        border: 0;
+        padding: 0;
+        break-inside: avoid;
+    }
+    thead th { position: static; }
+    .table-wrap {
+        overflow: visible;
+    }
+    .hero,.metric {
+        background: #fff;
+        color: #000;
+    }
+    .tag {
+        print-color-adjust: exact;
+    }
+    a {
+        color: inherit;
+    }
+}
+
+.confirmation-dialog {
+    width: min(27rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    padding: 1.4rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 12px 38px var(--dialog-shadow);
+}
+
+.confirmation-dialog::backdrop {
+    background: var(--backdrop);
+}
+
+.confirmation-dialog p {
+    margin: .55rem 0 1.25rem;
+    color: var(--muted);
+}
+
+.confirmation-dialog .actions {
+    justify-content: flex-end;
+}
+
+.inventory-chart {
+    margin-top: 10px;
+}
+
+.chart-summary {
+    margin: 8px 0;
+}
+
+.chart-frame {
+    position: relative;
+    height: clamp(200px, 32vw, 255px);
+}
+
+.chart-table {
+    margin: 10px 0;
+}
+
+.chart-table tbody th {
+    font-size: inherit;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+@media print {
+    .inventory-chart {
+        display: none !important;
+    }
+    .chart-table {
+        overflow: visible;
+    }
+}
+

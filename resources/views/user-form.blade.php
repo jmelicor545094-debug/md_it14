@@ -5,7 +5,9 @@
 <form class="panel" method="post" action="{{ url('/users'.($record ? '/'.$record->id : '')) }}" @if($record) data-confirm="Save these changes to the user account?" @endif>
     @csrf
     <div class="fields">
+        <h2 class="field-heading full">Profile details</h2>
         @include('partials.profile-fields')
+        <h2 class="field-heading full">Account access</h2>
         <label class="field">Username<input name="username" maxlength="80" value="{{ old('username', $record->username ?? '') }}" required></label>
         <label class="field">Email<input name="email" type="email" value="{{ old('email', $record->email ?? '') }}" required></label>
         <label class="field">Role<select name="role"><option value="staff" @selected(old('role', $record->role ?? 'staff') === 'staff')>Inventory Staff</option><option value="admin" @selected(old('role', $record->role ?? '') === 'admin')>Administrator</option></select></label>

@@ -29,4 +29,13 @@
         </form>
     </section>
 </div>
+<section class="panel">
+    <h2>Deactivate my account</h2>
+    <p class="muted">You’ll be signed out. Your transactions and activity history will be retained. An administrator can reactivate your account.</p>
+    <form class="stack" method="post" action="{{ url('/account/deactivate') }}" data-confirm="Deactivate your account and sign out?">
+        @csrf
+        <label class="field">Current password<input type="password" name="current_password" autocomplete="current-password" required></label>
+        <div><button class="danger" type="submit">Deactivate my account</button></div>
+    </form>
+</section>
 @endsection

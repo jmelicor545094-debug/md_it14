@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-162 -162 324 324" role="img" aria-label="Davao MedCare emblem"><defs><linearGradient id="mint" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7DF9C2" />
+      <stop offset="1" stop-color="#2FD4B0" />
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3FD0E0" />
+      <stop offset="1" stop-color="#1B9FB8" />
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7DF9C2" />
+      <stop offset="1" stop-color="#1B9FB8" />
+    </linearGradient>
+    <radialGradient id="disc" cx="0.4" cy="0.35" r="0.8">
+      <stop offset="0" stop-color="#136E68" />
+      <stop offset="1" stop-color="#08343A" />
+    </radialGradient>
+  </defs><g>
+    <circle r="158" fill="none" stroke="#7DF9C2" stroke-opacity="0.25" stroke-width="2" />
+    <circle r="140" fill="url(#disc)" stroke="url(#ring)" stroke-width="6" />
+    <g transform="rotate(22) scale(1.12)">
+      <g stroke="#E8FFF6" stroke-opacity="0.85" stroke-width="5" stroke-linecap="round">
+        <line x1="-28" y1="-77" x2="28" y2="-77" />
+        <line x1="-37" y1="-50" x2="37" y2="-50" />
+        <line x1="-28" y1="-23" x2="28" y2="-23" />
+        <line x1="-28" y1="23" x2="28" y2="23" />
+        <line x1="-37" y1="50" x2="37" y2="50" />
+        <line x1="-28" y1="77" x2="28" y2="77" />
+      </g>
+      <path d="M0,-100 C-50,-75 -50,-25 0,0 C50,25 50,75 0,100" fill="none" stroke="url(#cyan)" stroke-width="10" stroke-linecap="round" />
+      <path d="M0,-100 C50,-75 50,-25 0,0 C-50,25 -50,75 0,100" fill="none" stroke="#08343A" stroke-width="16" stroke-linecap="round" opacity="0.55" />
+      <path d="M0,-100 C50,-75 50,-25 0,0 C-50,25 -50,75 0,100" fill="none" stroke="url(#mint)" stroke-width="10" stroke-linecap="round" />
+    </g>
+    
+    <g transform="translate(98 -98)" fill="#7DF9C2">
+      <rect x="-5" y="-16" width="10" height="32" rx="3" />
+      <rect x="-16" y="-5" width="32" height="10" rx="3" />
+    </g>
+  </g>
+
+  
+  </svg>

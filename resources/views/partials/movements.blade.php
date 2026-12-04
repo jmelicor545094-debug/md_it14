@@ -1,15 +1,23 @@
-@php($max = max(1, max(array_column($movements, 'received')), max(array_column($movements, 'issued'))))
-<div class="chart">
-    <div class="bars">
-        @foreach($movements as $day)
-            <div class="day">
-                <div class="bar-pair" role="img" aria-label="{{ $day['date'] }}. Received {{ $day['received'] }}, issued {{ $day['issued'] }}.">
-                    <span title="Received {{ $day['received'] }}" class="bar" style="--height:{{ round($day['received'] / $max * 100) }}%"></span>
-                    <span title="Issued {{ $day['issued'] }}" class="bar out" style="--height:{{ round($day['issued'] / $max * 100) }}%"></span>
-                </div>
-                <small title="{{ $day['date'] }}">{{ $day['label'] }}</small>
-            </div>
-        @endforeach
-    </div>
-    <div class="key"><span><i></i>Received</span><span><i class="out"></i>Issued</span></div>
+@php
+    $receivedTotal = array_sum(array_column($movements, 'received'));
+    $issuedTotal = array_sum(array_column($movements, 'issued'));
+@endphp
+@include('partials.inventory-chart', [
+    'chartId' => 'stock-movements',
+    'label' => 'Daily stock-in and stock-out grouped bar chart',
+    'kind' => 'movements',
+    'series' => $movements,
+    'summary' => number_format($receivedTotal).' units received and '.number_format($issuedTotal).' units issued over the last seven days.',
+    'hasData' => $receivedTotal > 0 || $issuedTotal > 0,
+])
+<div class="table-wrap chart-table">
+    <table aria-label="Daily stock movements in units">
+        <thead><tr><th scope="col">Date</th><th scope="col" class="num">Stock-in</th><th scope="col" class="num">Stock-out</th></tr></thead>
+        <tbody>
+            @foreach($movements as $day)
+                <tr><th scope="row">{{ $day['date'] }}</th><td class="num">{{ number_format($day['received']) }}</td><td class="num">{{ number_format($day['issued']) }}</td></tr>
+            @endforeach
+        </tbody>
+        <tfoot class="print-only print-total"><tr><th scope="row">Total units</th><td class="num">{{ number_format($receivedTotal) }}</td><td class="num">{{ number_format($issuedTotal) }}</td></tr></tfoot>
+    </table>
 </div>

@@ -1,29 +1,26 @@
 @extends('layout')
 @section('title', 'Dashboard')
 @section('content')
-<section class="hero">
-    <div><p class="eyebrow">Inventory overview</p><h1>Dashboard</h1><p>Monitor stock, replenishment, and upcoming expiries.</p></div>
-    <div class="actions"><a href="{{ url('/stock/in') }}" class="button primary">Receive stock</a><a href="{{ url('/stock/out') }}" class="button secondary">Issue stock</a></div>
-</section>
-<div class="cards">
-    <a class="metric" href="{{ url('/catalog/items') }}"><span>Active items</span><strong>{{ number_format($items) }}</strong><small>Item catalog</small></a>
-    <a class="metric" href="{{ url('/reports/stock') }}"><span>Inventory value</span><strong>₱{{ number_format($value, 2) }}</strong><small>Moving weighted average · PHP</small></a>
-    <a class="metric" href="{{ url('/reports/stock?status=low') }}"><span>Low stock</span><strong>{{ number_format($lowCount) }}</strong><small>Below reorder level</small></a>
-    <a class="metric" href="{{ url('/reports/expiry') }}"><span>Near expiry</span><strong>{{ number_format($near) }}</strong><small>{{ number_format($expired) }} expired batches on hand</small></a>
-</div>
+@include('partials.dashboard-overview')
+<details class="dashboard-records"><summary>Stock details and recent activity</summary>
+<div class="actions no-print"><a class="button primary" href="{{ url('/stock/in') }}">Receive stock</a><a class="button secondary" href="{{ url('/stock/out') }}">Issue stock</a></div>
 <div class="split">
     <section class="panel">
         <div class="section-title"><h2>Stock movements</h2><small>Last 7 days · Units</small></div>
         @include('partials.movements')
     </section>
     <section class="panel">
-        <div class="section-title"><h2>Inventory by category</h2><small>Active items</small></div>
+        @include('partials.category-value')
+        <h3>Active items by category</h3>
         @forelse($categories as $category)
             <div class="category-meter"><div><span>{{ $category->name }}</span><strong>{{ $category->total }}</strong></div><meter min="0" max="{{ max(1, $items) }}" value="{{ $category->total }}" aria-label="{{ $category->name }}"></meter></div>
         @empty<p class="empty">No active categories with items.</p>@endforelse
     </section>
 </div>
 <div class="split">
+    <section class="panel">
+        @include('partials.expiry-risk')
+    </section>
     <section class="panel">
         <div class="section-title"><h2>Recent transactions</h2><a href="{{ url('/transactions') }}">View history</a></div>
         <div class="table-wrap"><table><thead><tr><th>Movement</th><th>Recorded by</th><th>Date</th></tr></thead><tbody>
@@ -32,6 +29,8 @@
         @empty<tr><td colspan="3" class="empty">No movements posted yet.</td></tr>@endforelse
         </tbody></table></div>
     </section>
+</div>
+<div class="split">
     <section class="panel">
         <div class="section-title"><h2>Reorder watch</h2><a href="{{ url('/reports/stock?status=low') }}">View low stock</a></div>
         <ul class="list">
@@ -49,4 +48,5 @@
         <li><a href="{{ url('/permissions') }}">Permission requests</a><strong>{{ $requests }}</strong></li>
     </ul></section>
 </div>
+</details>
 @endsection

@@ -1,0 +1,71 @@
+/* Loaded only for paged media. Margin boxes repeat even when a table spans sheets. */
+@page {
+    size: A4 portrait;
+    margin: 16mm;
+    @bottom-left {
+        content: "Davao MedCare Inventory System - Confidential: internal use";
+        font: 8pt sans-serif;
+    }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt sans-serif; }
+}
+@page ledgerPortrait { size: A4 portrait; }
+@page ledgerLandscape { size: A4 landscape; }
+body:has(.ledger-portrait) { page: ledgerPortrait; }
+body:has(.ledger-landscape) { page: ledgerLandscape; }
+
+body, .app .content { font: 10pt/1.23 "IBM Plex Sans", Arial, sans-serif; color: #151515; font-variant-numeric: tabular-nums; }
+.app, .app .content { width: 100%; max-width: none; margin: 0; padding: 0; }
+.ledger-heading { display: block; border-bottom: 1pt solid #333; padding-bottom: 2mm; }
+.ledger-heading div { display: flex; justify-content: space-between; gap: 4mm; }
+.ledger-heading time { font-size: 9pt; }
+.ledger-heading p { max-width: none; margin: .6mm 0 0; overflow-wrap: anywhere; }
+.ledger-footer { position: fixed; bottom: -10mm; left: 0; font-size: 8pt; }
+.print-margin-boxes .ledger-footer { display: none; }
+.app :is(.notice,.office-tools,.office-status,.office-title,.pagination,.filter,.tabs,.no-print,.actions), .app button,
+.app .section-title a, .page-header .eyebrow, .app [data-chart-fallback] { display: none !important; }
+
+/* Keep short sections intact. Browsers fragment oversized tables at row boundaries. */
+.app .content .panel, .signature-block { break-inside: avoid; }
+.app .content .panel { border: 0; padding: 0; margin: 0 0 3mm; box-shadow: none; background: white; }
+.content .split, .content .section-title { display: block; }
+.app :is(h1,h2,h3,.section-title,.chart-summary,.page-header,.ledger-heading) { break-after: avoid; break-inside: avoid; }
+.content .page-header { margin: 2mm 0; padding: 0 0 1.4mm; }
+.content h1 { font-size: 16pt; }
+.content h2 { margin: 1mm 0; font-size: 12pt; }
+.content p, .content .panel > p { margin: 1mm 0; }
+.report-band { color: black; background: white; padding: 1mm 0; margin: 0 0 2mm; gap: 12mm; }
+.report-band strong { font-size: 13pt; }
+.report-band span, .content small { color: #333; font-size: 9pt; }
+/* Pair the two short summaries above the stock ledger on A4. */
+.content .split:has(+ .stock-ledger) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5mm;
+    break-inside: avoid;
+}
+.stock-ledger { break-before: page; }
+.content .table-wrap { overflow: visible; max-height: none; }
+.content .chart-table { max-width: 134mm; margin: 1mm 0 2mm; }
+.content .chart-table th:first-child { width: 52%; }
+.content table { width: 100%; border-collapse: collapse; border-spacing: 0; font-size: 10pt; line-height: 1.16; }
+.content thead { display: table-header-group; }
+.content th, .content td {
+    position: static; padding: 1mm 1.5mm; min-width: 0; vertical-align: top;
+    border: 0; border-bottom: .5pt solid #999; background: white; color: black;
+}
+.content thead th { font: inherit; font-weight: 700; background: #eee; white-space: normal; }
+.content tr { break-inside: avoid; }
+.content th, .content td, .content .tag { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.content td.num, .content th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.content .stock-label { white-space: normal; font-size: 8pt; }
+.content tfoot.print-total { display: table-row-group; break-before: avoid; font-weight: bold; }
+.content .tag { background: white; border: .5pt solid #777; color: black; box-shadow: none; }
+.content .list li { padding: 1.3mm 0; break-inside: avoid; }
+
+/* Print the SVG and its data regardless of the selected screen view. */
+.content .inventory-chart { display:block !important; margin:1mm 0; }
+.content .chart-frame { width:125mm; max-width:100%; height:32mm; }
+.content .plot-legend { display:none; }
+.content .signature-block { display: flex; gap: 8mm; margin-top: 7mm; }
+.signature-block div { flex: 1; }
+.signature-block span { display: block; border-bottom: .5pt solid #555; padding: 3mm 0 1mm; }

@@ -1,6 +1,7 @@
 @extends('layout')
 @section('title', 'Purchase order')
 @section('content')
+@include('partials.document-print')
 <div class="page-header">
     <div><h1>Purchase order</h1><p class="mono">{{ $order->reference }}</p></div>
     <div class="actions no-print">
@@ -20,7 +21,7 @@
 <section class="panel no-print">
     <h2>Order actions</h2>
     @if($order->status === 'draft')
-        <form method="post" action="{{ url('/orders/'.$order->id.'/status') }}">
+        <form method="post" action="{{ url('/orders/'.$order->id.'/status') }}" data-confirm="Mark this purchase order as ordered?">
             @csrf<input type="hidden" name="status" value="ordered"><button class="primary">Confirm as ordered</button>
         </form>
     @endif
@@ -48,4 +49,5 @@
         @endforeach
     </ul></section>
 </div>
+@include('partials.signatures')
 @endsection

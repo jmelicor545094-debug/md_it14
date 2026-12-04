@@ -24,11 +24,18 @@
             @forelse($rows as $row)
                 <tr><td><strong>{{ $row->name }}</strong>@if($type === 'items')<small>{{ $row->code }} · {{ $row->unit }}</small>@endif</td>
                     @if($type === 'items')
-                        <td>{{ $row->category }}</td><td>{{ $row->expiry_tracked ? 'FEFO' : 'FIFO' }}</td>
-                        <td class="num">@if($row->active && $row->available < $row->reorder_level)<span class="tag warn">{{ $row->available }}</span>@else{{ $row->available }}@endif</td>
+                        <td>{{ $row->category }}</td><td>{{ $row->expiry_tracked ? 'Expiry-tracked / FEFO' : 'Non-expiring / FIFO' }}</td>
+                        <td class="num stock-balance">
+                            <strong>{{ $row->available }}</strong>
+                            @if($row->active)
+                                @if($row->available <= 0)<span class="tag bad">Out of stock</span>
+                                @elseif($row->available < $row->reorder_level)<span class="tag warn">Low stock</span>
+                                @else<span class="tag good">In stock</span>@endif
+                            @endif
+                        </td>
                         <td class="num">{{ $row->on_hand }}</td><td class="num">{{ $row->on_order }}</td><td class="num">₱{{ number_format($row->average_cost, 2) }}</td>
                     @elseif($type === 'suppliers')
-                        <td>{{ $row->contact_person ?: '—' }}<small>{{ $row->phone }} {{ $row->email }}</small></td><td>{{ $row->delivery_schedule ?: '—' }}</td>
+                        <td>{{ $row->contact_person ?: '-' }}<small>{{ $row->phone }} {{ $row->email }}</small></td><td>{{ blank($row->delivery_schedule) ? 'Not specified' : $row->delivery_schedule }}</td>
                     @else<td>{{ $row->description ?: '—' }}</td>@endif
                     <td><span class="tag {{ $row->active ? 'good' : '' }}">{{ $row->active ? 'Active' : 'Inactive' }}</span></td>
                     @can('admin')<td class="no-print"><a href="{{ url('/catalog/'.$type.'/edit/'.$row->id) }}">Edit</a></td>@endcan
