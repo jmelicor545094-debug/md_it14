@@ -3,12 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Inventory;
+use App\ItemSku;
+use App\PermissionGrant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB, Hash};
 use Illuminate\Validation\{Rule, ValidationException};
 
 class ManagementController extends Controller
 {
+    private const CLINICAL_EQUIPMENT_CODE = 'CE';
+
     public function catalog(Request $request, string $type)
     {
         $query = $type === 'items' ? Inventory::stock()->orderBy('i.name') : DB::table($type)->orderBy('name');
@@ -28,27 +32,49 @@ class ManagementController extends Controller
         return view('catalog', ['type' => $type, 'rows' => $query->paginate(15)->withQueryString()]);
     }
 
-    public function catalogForm(string $type, ?int $id = null)
+    public function catalogForm(Request $request, ItemSku $skus, string $type, ?int $id = null)
     {
         $record = $id ? DB::table($type)->find($id) : null;
         abort_if($id && ! $record, 404);
         $categories = $type === 'items'
             ? DB::table('categories')->where(fn ($q) => $q->where('active', true)->orWhere('id', $record->category_id ?? 0))->orderBy('name')->get()
             : collect();
+        $clinicalEquipmentId = $categories->firstWhere('category_code', self::CLINICAL_EQUIPMENT_CODE)?->id;
 
-        return view('catalog-form', compact('type', 'record', 'categories'));
+        $preview = null;
+        $token = $request->old('sku_reservation');
+        $oldCategory = $request->old('category_id');
+        if ($type === 'items' && ! $record && $request->old('sku_mode') === 'auto'
+            && is_string($token) && is_numeric($oldCategory)) {
+            $preview = $skus->findPreview($token, (int) $oldCategory, $request->user()->id);
+        }
+
+        return view('catalog-form', compact('type', 'record', 'categories', 'preview', 'clinicalEquipmentId'));
     }
 
-    public function saveCatalog(Request $request, string $type, ?int $id = null)
+    public function previewItemSku(Request $request, ItemSku $skus)
+    {
+        $data = $request->validate(['category_id' => 'required|integer']);
+
+        return response()->json($skus->reserve((int) $data['category_id'], $request->user()->id));
+    }
+
+    public function saveCatalog(Request $request, ItemSku $skus, string $type, ?int $id = null)
     {
         $rules = ['active' => 'required|boolean', 'name' => ['required', 'string', 'max:160']];
         if ($type === 'items') {
             $rules += [
-                'code' => ['required', 'string', 'max:60', Rule::unique('items')->ignore($id)],
                 'category_id' => 'required|integer|exists:categories,id', 'unit' => 'required|string|max:50',
-                'reorder_level' => 'required|integer|min:0|max:1000000', 'expiry_tracked' => 'required|boolean',
+                'reorder_level' => 'required|integer|min:0|max:1000000',
+                'expiry_tracked' => $id === null ? 'sometimes|required|boolean' : 'required|boolean',
+                'batch_tracked' => 'sometimes|required|boolean',
                 'description' => 'nullable|string|max:1500',
             ];
+            if ($id === null) {
+                $rules['code'] = ['required_if:sku_mode,auto,custom', 'nullable', 'string', 'max:60', Rule::unique('items', 'code')];
+                $rules['sku_mode'] = ['sometimes', 'required', Rule::in(['auto', 'custom'])];
+                $rules['sku_reservation'] = ['required_if:sku_mode,auto', 'nullable', 'uuid'];
+            }
         } else {
             $rules['name'][] = Rule::unique($type)->ignore($id);
             $rules += $type === 'categories' ? ['description' => 'nullable|string|max:1500'] : [
@@ -56,26 +82,47 @@ class ManagementController extends Controller
                 'email' => 'nullable|email|max:255', 'address' => 'nullable|string|max:255',
                 'delivery_schedule' => 'nullable|string|max:255',
             ];
+            if ($type === 'categories' && $id === null) {
+                $rules['category_code'] = [
+                    'required', 'string', 'max:24', 'regex:/\A[A-Z0-9]+\z/', Rule::unique('categories'),
+                ];
+            }
         }
         $data = $request->validate($rules);
-        DB::transaction(function () use ($type, $data, $id) {
+        $reservationId = ($data['sku_mode'] ?? null) === 'auto' ? $data['sku_reservation'] : null;
+        unset($data['sku_mode'], $data['sku_reservation']);
+        DB::transaction(function () use ($type, $data, $id, $skus, $reservationId, $request) {
             $original = $id ? DB::table($type)->lockForUpdate()->find($id) : null;
             abort_if($id && ! $original, 404);
+            $category = null;
             if ($type === 'items' && $original && (bool) $original->expiry_tracked !== (bool) $data['expiry_tracked']
-                && DB::table('stock_batches')->where('item_id', $id)->exists()) {
-                throw ValidationException::withMessages(['expiry_tracked' => 'Create a new item code to change expiry tracking after receiving batches.']);
+                && DB::table('stock_batches')->where('item_id', $id)->where('remaining', '>', 0)->exists()) {
+                throw ValidationException::withMessages([
+                    'expiry_tracked' => 'Change expiry tracking when this item has no stock on hand, or create a separate item for stock with a different expiry rule.',
+                ]);
             }
-            if ($type === 'items' && (int) ($original->category_id ?? 0) !== (int) $data['category_id']
-                && ! DB::table('categories')->where('active', true)->find($data['category_id'])) {
-                throw ValidationException::withMessages(['category_id' => 'Select an active category.']);
+            if ($type === 'items' && (int) ($original->category_id ?? 0) !== (int) $data['category_id']) {
+                $category = DB::table('categories')->where('active', true)->find($data['category_id']);
+                if (! $category) {
+                    throw ValidationException::withMessages(['category_id' => 'Select an active category.']);
+                }
+            }
+            if ($type === 'items' && ! $original && ! array_key_exists('expiry_tracked', $data)) {
+                if ($category->category_code !== self::CLINICAL_EQUIPMENT_CODE) {
+                    throw ValidationException::withMessages(['expiry_tracked' => 'Choose an expiry tracking setting for this item.']);
+                }
+                $data['expiry_tracked'] = false;
             }
             if ($original) {
                 DB::table($type)->where('id', $id)->update($data + ['updated_at' => now()]);
             } else {
-                $id = DB::table($type)->insertGetId($data + ['created_at' => now(), 'updated_at' => now()]);
+                $attributes = $data + ['created_at' => now(), 'updated_at' => now()];
+                $id = $type === 'items'
+                    ? $skus->insert($attributes, $category->category_code, $reservationId, $request->user()->id)
+                    : DB::table($type)->insertGetId($attributes);
             }
             Inventory::audit($original ? 'updated' : 'created', $type, $id, ['name' => $data['name'], 'active' => (bool) $data['active']]);
-        });
+        }, 3);
 
         return redirect('/catalog/'.$type)->with('status', 'Record saved.');
     }
@@ -110,6 +157,9 @@ class ManagementController extends Controller
             throw ValidationException::withMessages(['role' => 'You cannot deactivate or remove your own administrator role.']);
         }
         DB::transaction(function () use ($id, $data) {
+            $administrator = DB::table('users')->where('role', 'admin')->where('active', true)
+                ->lockForUpdate()->find(auth()->id());
+            abort_unless($administrator, 403);
             $original = $id ? DB::table('users')->lockForUpdate()->find($id) : null;
             abort_if($id && ! $original, 404);
             if (empty($data['password'])) {
@@ -132,7 +182,7 @@ class ManagementController extends Controller
             Inventory::audit($original ? 'user_updated' : 'user_created', 'users', $id, [
                 'role' => $data['role'], 'active' => (bool) $data['active'],
             ]);
-        });
+        }, 3);
 
         return redirect('/users')->with('status', 'User saved.');
     }
@@ -141,48 +191,112 @@ class ManagementController extends Controller
     {
         $query = DB::table('permission_requests as p')->join('users as u', 'u.id', '=', 'p.requester_id')
             ->leftJoin('users as r', 'r.id', '=', 'p.reviewer_id')
-            ->select('p.*', 'u.name as requester', 'r.name as reviewer');
-        if ($request->user()->role === 'staff') {
+            ->leftJoin('permission_grants as g', 'g.request_id', '=', 'p.id')
+            ->leftJoin('users as grant_reviewer', 'grant_reviewer.id', '=', 'g.approved_by')
+            ->leftJoin('users as grant_revoker', 'grant_revoker.id', '=', 'g.revoked_by')
+            ->select('p.*', 'u.name as requester',
+                'r.name as reviewer', 'g.permission as grant_permission', 'g.approved_at as grant_approved_at',
+                'g.expires_at as grant_expires_at', 'g.duration_hours as grant_duration_hours',
+                'g.decision_note as grant_note', 'grant_reviewer.name as grant_reviewer',
+                'g.revoked_at as grant_revoked_at', 'g.revocation_reason as grant_revocation_reason',
+                'grant_revoker.name as grant_revoker');
+        if (! $request->user()->can('admin')) {
             $query->where('p.requester_id', auth()->id());
         }
-        $status = $request->query('status', $request->user()->role === 'admin' ? 'pending' : 'all');
-        if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
+        $status = $request->query('status');
+        $status = in_array($status, ['pending', 'approved', 'rejected'], true) ? $status : 'all';
+        if ($status !== 'all') {
             $query->where('p.status', $status);
         }
-        if ($request->filled('q')) {
-            $term = '%'.$request->string('q')->limit(120, '').'%';
+        $search = $request->query('q');
+        $search = is_string($search) ? mb_substr(trim($search), 0, 120) : '';
+        if ($search !== '') {
+            $term = '%'.$search.'%';
             $query->where(fn ($q) => $q->where('u.name', 'like', $term)->orWhere('p.request_type', 'like', $term));
         }
 
-        return view('permissions', ['rows' => $query->latest('p.created_at')->paginate(12)->withQueryString(), 'status' => $status]);
+        return response()->view('permissions', [
+            'rows' => $query->latest('p.created_at')->orderByDesc('p.id')->paginate(12)->withQueryString(),
+            'status' => $status,
+            'search' => $search,
+            'hasFilters' => $status !== 'all' || $search !== '',
+            'requestTypes' => config('permission_requests.types', []),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function requestPermission(Request $request)
     {
-        $data = $request->validate(['request_type' => 'required|string|max:100', 'details' => 'required|string|max:2000']);
+        $types = config('permission_requests.types', []);
+        if ($types === []) {
+            throw ValidationException::withMessages(['request_type' => 'Request types have not been configured.']);
+        }
+        $data = $request->validate([
+            'request_type' => ['required', 'string', 'max:100', Rule::in($types)],
+            'details' => 'required|string|max:2000',
+        ], ['request_type.in' => 'Choose a request type from the list.']);
         DB::transaction(function () use ($data) {
             $id = DB::table('permission_requests')->insertGetId($data + [
-                'requester_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now(),
+                'requester_id' => auth()->id(), 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+                'permission' => $data['request_type'] === PermissionGrant::REQUEST_TYPE ? PermissionGrant::CREATE_PURCHASE_ORDERS : null,
             ]);
             Inventory::audit('request_submitted', 'permission_requests', $id);
         });
 
-        return back()->with('status', 'Request submitted for review.');
+        return redirect('/permissions')->with('status', 'Request submitted. Status is Pending.');
     }
 
     public function decision(Request $request, int $id)
     {
-        $data = $request->validate(['status' => 'required|in:approved,rejected', 'decision_note' => 'nullable|string|max:2000']);
+        $data = $request->validate([
+            'status' => 'required|in:approved,rejected',
+            'decision_note' => 'required_if:status,rejected|nullable|string|max:2000',
+        ], ['decision_note.required_if' => 'Enter a note when rejecting a request.']);
         DB::transaction(function () use ($data, $id) {
-            $changed = DB::table('permission_requests')->where('id', $id)->where('status', 'pending')->update($data + [
-                'reviewer_id' => auth()->id(), 'decided_at' => now(), 'updated_at' => now(),
-            ]);
-            if (! $changed) {
+            $record = DB::table('permission_requests')->lockForUpdate()->find($id);
+            abort_if($data['status'] === 'approved' && $record && (int) $record->requester_id === (int) auth()->id(), 403);
+            if (! $record || $record->status !== 'pending') {
                 throw ValidationException::withMessages(['status' => 'This request has already been resolved or is unavailable.']);
             }
+            $reviewedAt = now('UTC');
+            if ($data['status'] === 'approved' && $record->request_type === PermissionGrant::REQUEST_TYPE
+                && $record->permission === PermissionGrant::CREATE_PURCHASE_ORDERS) {
+                PermissionGrant::grantPurchaseOrderCreation($record, auth()->id(), $data['decision_note'] ?? null, $reviewedAt);
+            }
+            DB::table('permission_requests')->where('id', $id)->update($data + [
+                'reviewer_id' => auth()->id(), 'decided_at' => $reviewedAt, 'updated_at' => $reviewedAt,
+            ]);
             Inventory::audit('request_'.$data['status'], 'permission_requests', $id);
-        });
+        }, 3);
 
         return back()->with('status', 'Decision recorded.');
+    }
+
+    public function revokePermission(Request $request, int $id)
+    {
+        $data = $request->validate(['reason' => 'required|string|max:2000'], [
+            'reason.required' => 'Enter a reason for revoking access.',
+        ]);
+
+        DB::transaction(function () use ($id, $data) {
+            $record = DB::table('permission_requests')->lockForUpdate()->find($id);
+            abort_unless($record, 404);
+            $revokedAt = now('UTC');
+            $grant = PermissionGrant::activePurchaseOrderGrants()->where('request_id', $id)
+                ->where('user_id', $record->requester_id)->lockForUpdate()->first();
+
+            if ($record->status !== 'approved' || ! $grant) {
+                throw ValidationException::withMessages(['reason' => 'Only active purchase-order creation grants can be revoked.']);
+            }
+
+            DB::table('permission_grants')->where('id', $grant->id)->update([
+                'revoked_by' => auth()->id(), 'revoked_at' => $revokedAt, 'revocation_reason' => $data['reason'],
+            ]);
+            Inventory::audit('permission_grant_revoked', 'permission_requests', $id, [
+                'grant_id' => $grant->id, 'user_id' => $grant->user_id, 'permission' => $grant->permission,
+                'reason' => $data['reason'], 'revoked_at' => $revokedAt->toDateTimeString(),
+            ]);
+        }, 3);
+
+        return back()->with('status', 'Purchase-order creation access revoked.');
     }
 }

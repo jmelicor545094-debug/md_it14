@@ -30,8 +30,8 @@ class DemoSeeder extends Seeder
                 'name' => 'Demo Inventory Staff', 'username' => 'demo-staff', 'email' => 'staff@example.test',
                 'password' => Hash::make('MedCareDemo2026!'), 'role' => 'staff',
             ]);
-            foreach (['Medical consumables', 'Personal protective equipment', 'Clinical equipment'] as $name) {
-                $categories[$name] = DB::table('categories')->insertGetId($stamp + ['name' => $name]);
+            foreach (['Medical consumables' => 'MC', 'Personal protective equipment' => 'PPE', 'Clinical equipment' => 'CE'] as $name => $code) {
+                $categories[$name] = DB::table('categories')->insertGetId($stamp + ['name' => $name, 'category_code' => $code]);
             }
             $supplier = DB::table('suppliers')->insertGetId($stamp + [
                 'name' => 'Sample Health Supply', 'contact_person' => 'Demo Contact',

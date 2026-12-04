@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth, DB, Hash, Mail, Password, URL};
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AccessController extends Controller
 {
@@ -31,6 +32,12 @@ class AccessController extends Controller
     public function logout(Request $request)
     {
         Inventory::audit('logout', 'users', auth()->id());
+
+        return $this->signOut($request);
+    }
+
+    private function signOut(Request $request)
+    {
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
@@ -77,6 +84,38 @@ class AccessController extends Controller
     public function account(Request $request)
     {
         return view('account', ['record' => $request->user()]);
+    }
+
+    public function deactivate(Request $request)
+    {
+        $data = $request->validate(['current_password' => 'required|string']);
+        $user = $request->user();
+
+        DB::transaction(function () use ($user, $data) {
+            $activeAdministrators = DB::table('users')->where('role', 'admin')->where('active', true)
+                ->orderBy('id')->lockForUpdate()->pluck('id');
+            $account = DB::table('users')->lockForUpdate()->find($user->id);
+            abort_unless($account && $account->active, 403);
+
+            if (! Hash::check($data['current_password'], $account->password)) {
+                throw ValidationException::withMessages(['current_password' => 'The current password is incorrect.']);
+            }
+            if ($account->role === 'admin' && $activeAdministrators->count() === 1) {
+                throw ValidationException::withMessages([
+                    'current_password' => 'The last active administrator cannot deactivate their account.',
+                ]);
+            }
+
+            DB::table('users')->where('id', $user->id)->update([
+                'active' => false, 'remember_token' => null, 'updated_at' => now(),
+            ]);
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+            Inventory::audit('account_deactivated', 'users', $user->id);
+        }, 3);
+
+        $user->setRememberToken(null);
+
+        return $this->signOut($request)->with('status', 'Your account has been deactivated.');
     }
 
     public static function profileRules(): array

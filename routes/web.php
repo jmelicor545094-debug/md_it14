@@ -4,6 +4,7 @@ use App\Http\Controllers\AccessController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\ManagementController;
 use App\Http\Controllers\ReportController;
+use App\PermissionGrant;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->controller(AccessController::class)->group(function () {
@@ -23,6 +24,7 @@ Route::middleware(['auth', 'can:active'])->group(function () {
         Route::get('/account', 'account');
         Route::post('/account', 'profile');
         Route::post('/account/password', 'password');
+        Route::post('/account/deactivate', 'deactivate');
         Route::post('/account/email', 'requestEmail')->middleware('throttle:5,1');
         Route::get('/account/email/verify', 'verifyEmail')->middleware('signed')->name('account.email.verify');
     });
@@ -31,23 +33,28 @@ Route::middleware(['auth', 'can:active'])->group(function () {
         Route::get('/permissions', 'permissions');
         Route::post('/permissions', 'requestPermission')->middleware('can:staff');
         Route::middleware('can:admin')->group(function () {
+            Route::post('/catalog/items/sku-preview', 'previewItemSku');
             Route::get('/catalog/{type}/edit/{id?}', 'catalogForm')->whereIn('type', ['items', 'categories', 'suppliers'])->whereNumber('id');
             Route::post('/catalog/{type}/{id?}', 'saveCatalog')->whereIn('type', ['items', 'categories', 'suppliers'])->whereNumber('id');
             Route::get('/users', 'users');
             Route::get('/users/edit/{id?}', 'userForm')->whereNumber('id');
             Route::post('/users/{id?}', 'saveUser')->whereNumber('id');
             Route::post('/permissions/{id}/decision', 'decision')->whereNumber('id');
+            Route::post('/permissions/{id}/revoke', 'revokePermission')->whereNumber('id');
         });
     });
     Route::controller(InventoryController::class)->group(function () {
         Route::get('/stock/{type}', 'form')->whereIn('type', ['in', 'out']);
         Route::post('/stock/{type}', 'post')->whereIn('type', ['in', 'out']);
         Route::get('/transactions', 'index');
+        Route::get('/transactions/adjustments', 'adjustmentHistory')->middleware('can:'.PermissionGrant::VIEW_ADJUSTMENTS);
         Route::get('/transactions/{id}', 'receipt')->whereNumber('id');
-        Route::middleware('can:admin')->group(function () {
-            Route::get('/orders', 'orders');
+        Route::middleware('can:'.PermissionGrant::CREATE_PURCHASE_ORDERS)->group(function () {
             Route::get('/orders/create', 'orderForm');
             Route::post('/orders', 'saveOrder');
+        });
+        Route::middleware('can:admin')->group(function () {
+            Route::get('/orders', 'orders');
             Route::get('/orders/{id}', 'order')->whereNumber('id');
             Route::post('/orders/{id}/status', 'orderStatus')->whereNumber('id');
             Route::get('/orders/{id}/receive', 'receiveForm')->whereNumber('id');

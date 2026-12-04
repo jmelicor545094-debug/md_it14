@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\ExcelExport;
 use App\Inventory;
+use App\PermissionGrant;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -36,7 +40,7 @@ class InventoryController extends Controller
         ];
         if ($type === 'in') {
             $rules += [
-                'lines.*.lot' => 'required|string|max:100',
+                'lines.*.lot' => ['nullable', 'string', 'max:100', 'regex:/\A[^\r\n]+\z/'],
                 'lines.*.expiry_date' => 'nullable|date_format:Y-m-d',
                 'lines.*.unit_cost' => 'required|decimal:0,4|min:0|max:9999999',
             ];
@@ -47,10 +51,20 @@ class InventoryController extends Controller
             $rules['requester'] = 'required|string|max:160';
         }
 
-        return $request->validate($rules);
+        return $request->validate($rules, [
+            'lines.*.lot.string' => 'Line :position must have a single Lot / Batch Number. Add a separate line for each batch.',
+            'lines.*.lot.regex' => 'Line :position must have a single Lot / Batch Number. Add a separate line for each batch.',
+            'lines.*.lot.max' => 'Line :position Lot / Batch Number must be 100 characters or fewer.',
+            'lines.*.expiry_date.date_format' => 'Line :position expiry date must be a valid date in YYYY-MM-DD format.',
+        ]);
     }
 
-    public function index(Request $request)
+    public function adjustmentHistory(Request $request)
+    {
+        return $this->index($request, adjustmentHistory: true);
+    }
+
+    public function index(Request $request, bool $adjustmentHistory = false)
     {
         $query = DB::table('inventory_transactions as t')->join('users as u', 'u.id', '=', 't.actor_id')
             ->leftJoin('suppliers as s', 's.id', '=', 't.supplier_id')
@@ -61,7 +75,14 @@ class InventoryController extends Controller
             'item' => 'nullable|integer', 'actor' => 'nullable|integer', 'supplier' => 'nullable|integer',
             'view' => 'nullable|in:active,archived,all', 'print' => 'nullable|in:1',
         ]);
-        $view = $filters['view'] ?? 'active';
+        $canViewAdjustments = $request->user()->can(PermissionGrant::VIEW_ADJUSTMENTS);
+        if ($adjustmentHistory) {
+            $query->whereExists(Inventory::adjustmentRecords()->whereColumn('adjustment_record.id', 't.id'));
+        } elseif (! $canViewAdjustments) {
+            abort_if(($filters['type'] ?? null) === 'adjustment', 403);
+            $query->whereNotExists(Inventory::adjustmentRecords()->whereColumn('adjustment_record.id', 't.id'));
+        }
+        $view = $filters['view'] ?? ($adjustmentHistory ? 'all' : 'active');
         if ($view === 'active') {
             $query->whereNull('t.archived_at');
         } elseif ($view === 'archived') {
@@ -86,27 +107,44 @@ class InventoryController extends Controller
                 ->whereColumn('l.inventory_transaction_id', 't.id')->where('l.item_id', $filters['item']));
         }
 
-        return view('transactions', [
-            'rows' => $query->orderByDesc('t.posted_on')->orderByDesc('t.id')->paginate(isset($filters['print']) ? 100 : 15)->withQueryString(),
+        $query->orderByDesc('t.posted_on')->orderByDesc('t.id');
+        if ($request->query('export') === 'xlsx') {
+            $types = ['in' => 'Stock-in', 'out' => 'Stock-out', 'adjustment' => 'Adjustment', 'reversal' => 'Reversal'];
+
+            return ExcelExport::download($query, $adjustmentHistory ? 'stock-adjustments' : 'transactions',
+                $filters + ['view' => $view], ['Reference', 'Type', 'Date', 'Supplier / requester', 'Recorded by', 'Status'],
+                fn ($row) => [$row->reference, $types[$row->type], $row->posted_on, $row->supplier ?? $row->requester,
+                    $row->actor, $row->archived_at ? 'Archived' : 'Posted']);
+        }
+
+        return response()->view('transactions', [
+            'rows' => $query->paginate(isset($filters['print']) ? 100 : 15)->appends($filters),
             'items' => DB::table('items')->orderBy('name')->pluck('name', 'id'),
             'suppliers' => DB::table('suppliers')->orderBy('name')->pluck('name', 'id'),
             'actors' => DB::table('users')->orderBy('name')->pluck('name', 'id'), 'mode' => $view,
-        ]);
+            'canViewAdjustments' => $canViewAdjustments,
+            'adjustmentHistory' => $adjustmentHistory,
+            'filters' => $filters,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
-    public function receipt(int $id)
+    public function receipt(Request $request, int $id)
     {
         $transaction = DB::table('inventory_transactions as t')->join('users as u', 'u.id', '=', 't.actor_id')
             ->leftJoin('suppliers as s', 's.id', '=', 't.supplier_id')
             ->select('t.*', 'u.name as actor', 's.name as supplier')->where('t.id', $id)->first();
         abort_unless($transaction, 404);
+        if (Inventory::adjustmentRecords()->where('adjustment_record.id', $id)->exists()) {
+            abort_unless($request->user()->can(PermissionGrant::VIEW_ADJUSTMENTS), 403);
+        }
         $lines = DB::table('transaction_lines as l')->join('items as i', 'i.id', '=', 'l.item_id')
             ->join('stock_batches as b', 'b.id', '=', 'l.stock_batch_id')
             ->where('l.inventory_transaction_id', $id)->orderBy('l.id')
             ->select('l.*', 'i.name', 'i.code', 'i.unit', 'b.lot', 'b.expiry_date')->get();
         $reversal = DB::table('inventory_transactions')->where('reverses_id', $id)->first();
 
-        return view('receipt', compact('transaction', 'lines', 'reversal'));
+        return response()->view('receipt', compact('transaction', 'lines', 'reversal'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function archive(Request $request, int $id)
@@ -142,14 +180,46 @@ class InventoryController extends Controller
 
     public function adjust(Request $request, Inventory $inventory)
     {
+        if ($request->has('confirmation')) {
+            $confirmation = $request->validate(['confirmation' => 'required|string|max:16000'])['confirmation'];
+            try {
+                $data = Crypt::decrypt($confirmation);
+            } catch (DecryptException) {
+                $data = null;
+            }
+            if (! is_array($data) || ($data['purpose'] ?? null) !== 'stock_adjustment'
+                || ($data['actor_id'] ?? null) !== $request->user()->id || ($data['expires_at'] ?? 0) <= now()->timestamp) {
+                throw ValidationException::withMessages(['confirmation' => 'Review this adjustment again before posting.'])
+                    ->redirectTo(url('/adjustments'));
+            }
+            $request->merge($data);
+            $id = $inventory->adjust($data);
+
+            return redirect('/transactions/'.$id)->with('status', 'Stock adjustment posted.');
+        }
+
         $data = $request->validate([
             'batch_id' => 'required|integer|exists:stock_batches,id',
             'direction' => 'required|in:increase,decrease',
-            'quantity' => 'required|integer|min:1|max:1000000', 'notes' => 'required|string|max:2000',
+            'quantity' => 'required|integer|min:1|max:1000000',
+            'reason' => ['required', Rule::in(array_keys(Inventory::ADJUSTMENT_REASONS))],
+            'notes' => 'required_if:reason,other|nullable|string|max:2000',
+        ], [
+            'direction.required' => 'Choose Increase or Decrease.',
+            'reason.required' => 'Choose a reason for the adjustment.',
+            'notes.required_if' => 'Enter an explanation when you select Other.',
         ]);
-        $id = $inventory->adjust($data);
+        $review = $inventory->reviewAdjustment($data);
+        $confirmation = Crypt::encrypt($data + [
+            'purpose' => 'stock_adjustment',
+            'actor_id' => $request->user()->id,
+            'expires_at' => now()->addMinutes(15)->timestamp,
+            'expected_quantity' => (int) $review['batch']->remaining,
+            'reference' => Inventory::reference('ADJUSTMENT'),
+        ]);
+        $request->flash();
 
-        return redirect('/transactions/'.$id)->with('status', 'Stock adjustment posted.');
+        return view('adjustment-review', $review + compact('data', 'confirmation'));
     }
 
     public function orders(Request $request)
@@ -169,15 +239,10 @@ class InventoryController extends Controller
 
     public function orderForm()
     {
-        $items = $this->lowStock()->orderBy('i.name')->get();
+        $items = Inventory::stock()->where('i.active', true)->orderBy('i.name')->orderBy('i.id')->get();
         $suppliers = DB::table('suppliers')->where('active', true)->orderBy('name')->get();
 
-        return view('order-form', compact('items', 'suppliers'));
-    }
-
-    private function lowStock()
-    {
-        return Inventory::stock()->where('i.active', true)->whereRaw('COALESCE(balance.available, 0) < i.reorder_level');
+        return response()->view('order-form', compact('items', 'suppliers'))->header('Cache-Control', 'private, no-store');
     }
 
     public function saveOrder(Request $request)
@@ -185,17 +250,19 @@ class InventoryController extends Controller
         $data = $request->validate([
             'supplier_id' => ['required', 'integer', Rule::exists('suppliers', 'id')->where('active', true)],
             'notes' => 'nullable|string|max:2000', 'lines' => 'required|array|min:1|max:30',
-            'lines.*.item_id' => 'required|integer|distinct|exists:items,id',
+            'lines.*.item_id' => ['required', 'integer', 'distinct', Rule::exists('items', 'id')->where('active', true)],
             'lines.*.quantity' => 'required|integer|min:1|max:1000000',
-        ]);
-        $id = DB::transaction(function () use ($data) {
+        ], ['lines.*.item_id.exists' => 'Choose an active inventory item.']);
+        [$id, $reference] = DB::transaction(function () use ($data) {
             $ids = array_column($data['lines'], 'item_id');
-            DB::table('items')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
-            if ($this->lowStock()->whereIn('i.id', $ids)->count() !== count($ids)) {
-                throw ValidationException::withMessages(['lines' => 'Choose active items below their reorder level.']);
+            $activeItems = DB::table('items')->whereIn('id', $ids)->where('active', true)
+                ->orderBy('id')->lockForUpdate()->get(['id']);
+            if ($activeItems->count() !== count($ids)) {
+                throw ValidationException::withMessages(['lines' => 'Choose active inventory items.']);
             }
+            $reference = Inventory::reference('PO');
             $id = DB::table('purchase_orders')->insertGetId([
-                'reference' => Inventory::reference('PO'), 'supplier_id' => $data['supplier_id'],
+                'reference' => $reference, 'supplier_id' => $data['supplier_id'],
                 'actor_id' => auth()->id(), 'notes' => $data['notes'] ?? null, 'status' => 'draft',
                 'created_at' => now(), 'updated_at' => now(),
             ]);
@@ -206,8 +273,12 @@ class InventoryController extends Controller
             }
             Inventory::audit('order_created', 'purchase_orders', $id, ['status' => 'draft']);
 
-            return $id;
+            return [$id, $reference];
         }, 3);
+
+        if (! $request->user()->can('admin')) {
+            return redirect('/orders/create')->with('status', "Draft purchase order $reference created.");
+        }
 
         return redirect('/orders/'.$id)->with('status', 'Draft purchase order created.');
     }
